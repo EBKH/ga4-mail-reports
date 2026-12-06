@@ -6,7 +6,7 @@ Servicio PHP CLI para MKM Web. El repositorio se llama `ga4-mail-reports`. El PR
 
 La aplicación consulta Gemini por HTTPS con una clave en la cabecera y usa el transporte local de correo.
 
-cPanel ofrece Terminal y Cron Jobs bajo `/home/USUARIO`. GA4 muestra la hora de Monterrey para MKM Web. Cada respuesta debe confirmar la zona configurada. La programación usa Ciudad de México de forma independiente. Se eligió SQLite privado para un único proceso en un solo servidor, sin crear usuarios MySQL ni tocar bases existentes. Requiere almacenamiento local con bloqueo fiable. Si falta PDO SQLite, detener la instalación y evaluar MySQL.
+cPanel ofrece Terminal y Cron Jobs bajo `/home/USUARIO`. GA4 muestra la hora de Monterrey para MKM Web. Cada respuesta debe confirmar la zona configurada. La programación usa Ciudad de México de forma independiente. SQLite guarda el historial y las reservas de envío en storage/history.sqlite. El bloqueo exclusivo serializa las escrituras del único proceso. phpMyAdmin administra bases MySQL o MariaDB. Usar ese motor requeriría un esquema, un usuario de base de datos y un adaptador de persistencia. Requiere almacenamiento local con bloqueo fiable. Si falta PDO SQLite, detener la instalación y evaluar MySQL.
 
 | Archivo | Función |
 |---|---|
@@ -19,12 +19,12 @@ cPanel ofrece Terminal y Cron Jobs bajo `/home/USUARIO`. GA4 muestra la hora de 
 | src/Store.php y schema.sql | Historial, bloqueo, reserva de entregas y retención |
 | tests/ | Datos sintéticos, integración simulada y prueba opcional de WebKit |
 
-## Organización y despliegue propuestos
+## Instalación de MKM en InterServer
 
 Sustituir USUARIO por el usuario de cPanel. Toda la instalación reside fuera de los directorios web, bajo una única raíz privada.
 
 ```text
-/home/USUARIO/ga4-mail-reports/
+/home/USUARIO/CRON/mkm-analytics-report/
 ├── app/                     destino exclusivo de GitHub Actions
 │   ├── .mkm-target          identificador local del destino
 │   ├── .env.example         valores predeterminados sin secretos
@@ -45,15 +45,16 @@ Sustituir USUARIO por el usuario de cPanel. Toda la instalación reside fuera de
 
 GitHub Actions usa FTPS explícito con certificado válido y una cuenta dedicada restringida a app/. No reutilizar las cuentas de los sitios. La publicación es manual y solo desde la rama predeterminada. Un push no despliega, no envía correo y no programa tareas.
 
-1. Tras aprobar la estructura, preparar la raíz desde Terminal de cPanel. Confirmar que no sea el document root de ningún dominio.
+1. Preparar la raíz desde Terminal de cPanel. Confirmar que no sea el document root de ningún dominio.
 
 ```sh
 umask 077
 cd /home/USUARIO
-mkdir -p ga4-mail-reports/app ga4-mail-reports/private ga4-mail-reports/storage
-cd ga4-mail-reports
+mkdir -p CRON/mkm-analytics-report
+cd CRON/mkm-analytics-report
+mkdir -p app private storage
 chmod 700 . app private storage
-printf 'ga4-mail-reports/app\n' > app/.mkm-target
+printf 'mkm-analytics-report/app\n' > app/.mkm-target
 ```
 
 2. Crear o seleccionar la cuenta FTPS exclusiva. Configurar FTP_SERVER (hostname del certificado, sin protocolo), FTP_USERNAME y FTP_PASSWORD como secretos del entorno interserver de GitHub. Mantener las claves de Google exclusivamente en private/. Verificar que la ejecución de Actions esté cubierta por la cuota gratuita. Ejecutar Actions → Validar y publicar en InterServer → Run workflow. Sin marcar publish solo verifica. Al marcarlo, valida y sube únicamente los archivos enumerados en deploy/publish.py. Verifica el marcador y cada transferencia. No sincroniza ni borra otras carpetas. Evitar publicar durante una ejecución. Si queda .deploying, el CLI se bloquea hasta repetir la publicación completa.
@@ -61,7 +62,7 @@ printf 'ga4-mail-reports/app\n' > app/.mkm-target
 3. Tras la primera publicación, preparar la configuración una sola vez. El lanzador selecciona un PHP CLI compatible sin cambiar el PHP del sitio. No se requiere Composer. Confirmar en el servidor la salida del diagnóstico, los permisos y la hora.
 
 ```sh
-cd /home/USUARIO/ga4-mail-reports
+cd /home/USUARIO/CRON/mkm-analytics-report
 umask 077
 test -e private/report.ini || cp app/.env.example private/report.ini
 chmod 600 private/report.ini
@@ -79,7 +80,7 @@ Gemini elige frases, hallazgos y acciones entre opciones calculadas para impedir
 ## Validación previa
 
 ```sh
-cd /home/USUARIO/ga4-mail-reports/app
+cd /home/USUARIO/CRON/mkm-analytics-report/app
 /bin/sh run.sh --check-gemini
 /bin/sh run.sh --health-check
 /bin/sh run.sh --date=2024-12-04 --dry-run
@@ -96,7 +97,7 @@ El mensaje de prueba llega únicamente al Hotmail indicado en el PRD y lleva (PR
 Verificar la hora del servidor y la ruta absoluta de PHP. En Cron Jobs, si el proveedor permite intervalos de cinco minutos, usar `*/5 * * * *` y el comando siguiente. El programa solo trabaja durante el minuto 08:00 de Ciudad de México. Si se cambia el minuto, alinear la expresión. Conservar la notificación de errores de cron y revisar el registro diario. No redirigir stderr a /dev/null.
 
 ```sh
-/bin/sh /home/USUARIO/ga4-mail-reports/app/run.sh --scheduled --test-send
+/bin/sh /home/USUARIO/CRON/mkm-analytics-report/app/run.sh --scheduled --test-send
 ```
 
 El propietario configura personalmente Cron Jobs. El repositorio no instala ninguna tarea. Hacer esta prueba en una fecha aún no enviada en modo prueba. Retirar la entrada temporal tras verificarla. **Solo tras confirmación del propietario**, cambiar PRODUCTION a yes y usar la misma entrada sin --test-send. Verificar la primera entrega y coordinar la pausa reversible del informe anterior. Para revertir, deshabilitar exclusivamente el nuevo cron, restaurar PRODUCTION=no y reanudar la automatización anterior si se había pausado.

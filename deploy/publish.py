@@ -21,7 +21,7 @@ def read_remote(ftp, path):
 
 
 def publish(ftp):
-    if read_remote(ftp, ".mkm-target").strip() != b"ga4-mail-reports/app":
+    if read_remote(ftp, ".mkm-target").strip() != b"mkm-analytics-report/app":
         raise ValueError("wrong destination")
     if "src" not in [name.rstrip("/").split("/")[-1] for name in ftp.nlst()]:
         ftp.mkd("src")

@@ -34,7 +34,7 @@ except ValueError:
 else:
     raise AssertionError("Wrong target accepted")
 assert len(server.files) == 2
-server.files[".mkm-target"] = b"ga4-mail-reports/app\n"
+server.files[".mkm-target"] = b"mkm-analytics-report/app\n"
 publish(server)
 publish(server)
 assert set(server.files) == set(FILES) | {".mkm-target", "untouched"}
