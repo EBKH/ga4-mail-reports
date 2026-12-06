@@ -1,0 +1,15 @@
+{
+ "total":[[70,5,25,0.76,2,0]],
+ "previous":[[100,8,35,0.60,3,0]],
+ "history":[["20241203",100,8,35,0.60],["20241202",20,4,12,0.5],["20241201",15,3,7,0.5],["20241130",8,2,5,0.4],["20241129",0,0,0,0]],
+ "pages":[["/dojo",60,1,96],["/horarios",10,4,80]],
+ "countries":[["México",5]],
+ "cities":[["México","Ciudad de ejemplo",5]],
+ "channels":[["Direct",15],["Organic Search",10]],
+ "sources":[["(direct) / (none)",15],["google / organic",10]],
+ "profile":[["new",2],["returning",23]],
+ "devices":[["mobile",19],["desktop",6]],
+ "entries":[["/dojo",20]],
+ "events":[["page_view",70,0]],
+ "links":[]
+}
