@@ -6,6 +6,82 @@ function esc($s)
 {
     return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
+// Use HTML attributes as well as inline styles: mail clients may discard CSS.
+function mailTable($headers, $rows, $widths)
+{
+    $html = '<table border="1" cellpadding="6" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #b9c5cf;font-family:Arial,sans-serif;font-size:13px;color:#18283a;">';
+    $html .= '<thead><tr>';
+    foreach ($headers as $i => $header) {
+        $html .= '<th scope="col" width="'.$widths[$i].'%" align="left" valign="top" bgcolor="#e1e8ee" style="background-color:#e1e8ee;border:1px solid #b9c5cf;padding:6px;text-align:left;overflow-wrap:anywhere;word-break:break-word;">'.esc($header).'</th>';
+    }
+    $html .= '</tr></thead><tbody>';
+    foreach ($rows as $row) {
+        $html .= '<tr>';
+        foreach ($row as $i => $value) {
+            $html .= '<td align="left" valign="top" bgcolor="#ffffff" style="background-color:#ffffff;border:1px solid #b9c5cf;padding:6px;overflow-wrap:anywhere;word-break:break-word;">'.esc($value).'</td>';
+        }
+        $html .= '</tr>';
+    }
+    return $html.'</tbody></table>';
+}
+
+function mailSection($index, $groups)
+{
+    if ($index === 0) {
+        $rows = [];
+        foreach ($groups as $metric => $values) {
+            $rows[] = [$metric, $values['Día'] ?? NA, $values['Anterior'] ?? NA, $values['Cambio'] ?? NA];
+        }
+        return mailTable(['Métrica', 'Día', 'Anterior', 'Cambio'], $rows, [32, 16, 20, 32]);
+    }
+    if ($index === 1) {
+        // Two narrow tables keep dates and values legible on a phone.
+        $html = '';
+        foreach (array_chunk($groups, 2, true) as $pair) {
+            $dates = [];
+            foreach ($pair as $values) {
+                foreach ($values as $label => $value) {
+                    // The coverage count belongs to each metric, not the shared row label.
+                    $key = str_starts_with($label, 'Media diaria (') ? 'Media diaria' : $label;
+                    $dates[$key] = true;
+                }
+            }
+            $rows = [];
+            foreach (array_keys($dates) as $label) {
+                $row = [$label];
+                foreach ($pair as $values) {
+                    if ($label === 'Media diaria') {
+                        $value = NA;
+                        foreach ($values as $name => $mean) {
+                            if (str_starts_with($name, 'Media diaria (')) {
+                                $value = $mean.' · '.substr($name, strlen('Media diaria '));
+                                break;
+                            }
+                        }
+                        $row[] = $value;
+                    } else {
+                        $row[] = $values[$label] ?? NA;
+                    }
+                }
+                $rows[] = $row;
+            }
+            $widths = count($pair) === 2 ? [40, 30, 30] : [50, 50];
+            $html .= mailTable(['Fecha / comparación', ...array_keys($pair)], $rows, $widths).'<p style="margin:0 0 10px;">&nbsp;</p>';
+        }
+        return $html;
+    }
+    $html = '';
+    foreach ($groups as $label => $lines) {
+        $rows = [];
+        foreach ($lines as $k => $v) {
+            $rows[] = [is_int($k) ? (string)($k + 1) : $k, $v];
+        }
+        $html .= '<p style="margin:10px 0 4px;font-size:14px;"><strong>'.esc($label).'</strong></p>';
+        $html .= mailTable(['Indicador', 'Resultado'], $rows, [48, 52]);
+    }
+    return $html;
+}
+
 function renderReport($data, $model, $analysis, $test = false)
 {
     [$intro,$ai] = $analysis;
@@ -13,20 +89,23 @@ function renderReport($data, $model, $analysis, $test = false)
     $subject = ($test ? '(PRUEBA) ' : '').'Master Karate Murayama | Actividad web — '.$d[0];
     $period = "Anterior $d[1] · Referencia $d[7] a $d[1] · ".$data['timezone'].' · Datos provisionales';
     $text = "$subject\n$period\n\n$ai\n$intro\n";
-    $html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($subject).'</title></head><body style="margin:0;background:#edf1f4;color:#18283a;font:17px/1.5 Arial,sans-serif"><div style="max-width:640px;margin:auto;background:white;overflow-wrap:anywhere;word-break:break-word"><div style="padding:20px;background:#102c43;color:white"><b>MASTER KARATE MURAYAMA</b><h1 style="font-size:26px">'.($test ? 'PRUEBA · ' : '').'Actividad web · '.$d[0].'</h1>'.esc($period).'</div><div style="padding:18px"><strong>'.esc($ai).'</strong><p>'.str_replace("\n\n", '</p><p>', esc($intro)).'</p>';
+    $html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.esc($subject).'</title></head><body bgcolor="#ffffff" style="margin:0;padding:12px;color:#18283a;font-family:Arial,sans-serif;font-size:14px;line-height:1.4;">';
+    // Dark text remains readable even if the recipient strips background colors.
+    $html .= '<p style="margin:0;font-size:13px;color:#18283a;"><strong>MASTER KARATE MURAYAMA</strong></p><h1 style="margin:4px 0 8px;font-size:22px;color:#18283a;">'.($test ? 'PRUEBA · ' : '').'Actividad web · '.esc($d[0]).'</h1>';
+    $html .= '<p style="margin:0 0 12px;font-size:12px;color:#334155;">'.esc($period).'</p><p><strong>'.esc($ai).'</strong></p><p>'.str_replace("\n\n", '</p><p>', esc($intro)).'</p>';
     foreach (TITLES as $i => $title) {
         $title = ($i + 1).'. '.$title;
         $text .= "\n$title\n".NOTES[$i]."\n";
-        $html .= '<h2 style="font-size:21px;border-top:3px solid #14746c;padding-top:14px">'.esc($title).'</h2><p>'.NOTES[$i].'</p>';
-        foreach ($model['sections'][$i] ?: ['Estado' => [NA]] as $label => $lines) {
+        $groups = $model['sections'][$i] ?: ['Estado' => [NA]];
+        $html .= '<h2 style="margin:22px 0 6px;font-size:17px;color:#18283a;">'.esc($title).'</h2>';
+        $html .= mailSection($i, $groups);
+        $html .= '<p style="margin:6px 0 12px;font-size:12px;color:#334155;">'.esc(NOTES[$i]).'</p>';
+        foreach ($groups as $label => $lines) {
             $text .= "\n$label\n";
-            $html .= '<table width="100%" style="table-layout:fixed;border-collapse:collapse;margin-bottom:14px;font:16px/1.45 Arial,sans-serif;color:#18283a"><caption style="text-align:left;background:#e1efed;padding:10px;font-weight:bold;word-break:break-word">'.esc($label).'</caption>';
             foreach ($lines as $k => $v) {
                 $name = is_int($k) ? (string)($k + 1) : $k;
                 $text .= "$name — $v\n";
-                $html .= '<tr><th scope="row" width="46%" style="text-align:left;padding:8px;border-bottom:1px solid #ccd6dd;word-break:break-word">'.esc($name).'</th><td style="padding:8px;border-bottom:1px solid #ccd6dd">'.esc($v).'</td></tr>';
             }
-            $html .= '</table>';
         }
     }
     $names = ['total' => 'Totales', 'previous' => 'Día anterior', 'history' => 'Serie', 'pages' => 'Páginas', 'countries' => 'Países', 'cities' => 'Ciudades', 'channels' => 'Canales', 'sources' => 'Fuentes', 'profile' => 'Perfil', 'devices' => 'Dispositivos', 'entries' => 'Entradas', 'events' => 'Eventos', 'links' => 'Enlaces'];
@@ -37,7 +116,7 @@ function renderReport($data, $model, $analysis, $test = false)
             $html .= '<p>'.esc($note).'</p>';
         }
     }
-    $html .= '<p>Fuente · Google Analytics 4 · MKM Web · Solo el dominio principal y www.</p></div></div></body></html>';
+    $html .= '<p style="font-size:12px;color:#334155;">Fuente · Google Analytics 4 · MKM Web · Solo el dominio principal y www.</p></body></html>';
     return compact('subject', 'text', 'html');
 }
 function authorizedRecipient($address)
