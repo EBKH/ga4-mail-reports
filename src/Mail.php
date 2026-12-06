@@ -130,7 +130,7 @@ function envelope($cfg, $report, $id)
     requireOK(filter_var($from, FILTER_VALIDATE_EMAIL) && preg_match('/^[\w.+-]+@[\w.-]+$/D', $from), 'sender');
     requireOK(authorizedRecipient($cfg['REPORT_TO']), 'recipient');
     $boundary = 'mkm_'.bin2hex(random_bytes(16));
-    $headers = ['From: '.$from, 'To: '.$cfg['REPORT_TO'], 'Date: '.date(DATE_RFC2822), 'Message-ID: <'.$id.'@'.explode('@', $from)[1].'>', 'Subject: '.mb_encode_mimeheader($report['subject'], 'UTF-8', 'B', "\r\n", 9), 'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="'.$boundary.'"'];
+    $headers = ['From: MKM Digital Intelligence <'.$from.'>', 'To: '.$cfg['REPORT_TO'], 'Date: '.date(DATE_RFC2822), 'Message-ID: <'.$id.'@'.explode('@', $from)[1].'>', 'Subject: '.mb_encode_mimeheader($report['subject'], 'UTF-8', 'B', "\r\n", 9), 'MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="'.$boundary.'"'];
     $mime = implode("\r\n", $headers)."\r\n\r\n";
     foreach (['plain' => 'text', 'html' => 'html'] as $type => $key) {
         $mime .= "--$boundary\r\nContent-Type: text/$type; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n".chunk_split(base64_encode($report[$key]));
@@ -140,12 +140,13 @@ function envelope($cfg, $report, $id)
 function transportReady($cfg)
 {
     requireOK(function_exists('proc_open') && str_starts_with($cfg['MAIL_ADAPTER'], '/') && is_executable($cfg['MAIL_ADAPTER']), 'sendmail');
-    requireOK(filter_var($cfg['MAIL_FROM'], FILTER_VALIDATE_EMAIL), 'sender');
+    requireOK(filter_var($cfg['MAIL_FROM'], FILTER_VALIDATE_EMAIL) && preg_match('/^[\w.+-]+@[\w.-]+$/D', $cfg['MAIL_FROM']), 'sender');
 }
 function sendMailOnce($cfg, $mime)
 {
     transportReady($cfg);
-    $p = proc_open([$cfg['MAIL_ADAPTER'], '-i', '-t'], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+    // Request the same envelope sender as the visible From address; Exim may enforce its own policy.
+    $p = proc_open([$cfg['MAIL_ADAPTER'], '-i', '-t', '-f', $cfg['MAIL_FROM']], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
     requireOK(is_resource($p), 'transport');
     $n = fwrite($pipes[0], $mime);
     fclose($pipes[0]);
