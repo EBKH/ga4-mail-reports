@@ -30,6 +30,7 @@ jobs:
           persist-credentials: false
       - name: Publicar por FTPS con verificación de certificado y destino
         env:
+          FTP_REMOTE_DIR: ${{ vars.FTP_REMOTE_DIR }}
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}

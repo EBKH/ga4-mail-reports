@@ -10,6 +10,9 @@ class Server:
     def __init__(self):
         self.files = {".mkm-target": b"wrong", "untouched": b"keep"}
 
+    def cwd(self, directory):
+        self.directory = directory
+
     def retrbinary(self, command, write):
         write(self.files[command.split()[1]])
 
@@ -35,8 +38,10 @@ else:
     raise AssertionError("Wrong target accepted")
 assert len(server.files) == 2
 server.files[".mkm-target"] = b"mkm-analytics-report/app\n"
+publish(server, "/CRON/mkm-analytics-report/app")
+assert server.directory == "/CRON/mkm-analytics-report/app"
 publish(server)
-publish(server)
+assert server.directory == "/"
 assert set(server.files) == set(FILES) | {".mkm-target", "untouched"}
 assert server.files["untouched"] == b"keep"
 assert not any(path.startswith(("private/", "storage/", "tests/")) for path in FILES)

@@ -20,7 +20,8 @@ def read_remote(ftp, path):
     return result.getvalue()
 
 
-def publish(ftp):
+def publish(ftp, remote_dir="/"):
+    ftp.cwd(remote_dir)
     if read_remote(ftp, ".mkm-target").strip() != b"mkm-analytics-report/app":
         raise ValueError("wrong destination")
     if "src" not in [name.rstrip("/").split("/")[-1] for name in ftp.nlst()]:
@@ -44,7 +45,7 @@ if __name__ == "__main__":
             client.connect(os.environ["FTP_SERVER"], 21)
             client.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
             client.prot_p()
-            publish(client)
+            publish(client, os.environ.get("FTP_REMOTE_DIR") or "/")
     except Exception as exc:
         sys.exit(f"Publicación interrumpida ({type(exc).__name__}). Verificar destino y repetir la versión completa.")
     print("Código verificado y publicado. No se modificó el cron.")
