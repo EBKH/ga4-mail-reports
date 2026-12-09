@@ -1,5 +1,8 @@
 name: Validar y publicar en InterServer
 on:
+  push:
+    branches:
+      - master
   workflow_dispatch:
     inputs:
       publish:
@@ -20,7 +23,7 @@ jobs:
           persist-credentials: false
       - run: bash tests/check.sh
   deploy:
-    if: inputs.publish && github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == 'master' && (github.event_name == 'push' || inputs.publish)
     needs: validate
     runs-on: ubuntu-latest
     environment: interserver
