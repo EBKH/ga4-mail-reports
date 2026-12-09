@@ -139,19 +139,21 @@ $cfg['GEMINI_KEY_FILE'] = $dir.'/key';
 file_put_contents($dir.'/key', 'fake');
 check(array_slice(introduction($data, $m, $cfg, fn () => throw new Exception('http_429')),0,2) === $ai, 'fallback');
 $mock = function ($invalid) {
-    return function ($url, $headers, $body, $tries) use ($invalid) {
-        requireOK($tries === 1 && !str_contains(json($body), '/dojo'));
-        $answer = [];
-        foreach ($body['generationConfig']['responseSchema']['properties'] as $k => $v) {
-            $answer[$k] = $v['enum'][0];
-        }
+    return function ($url, $headers, $body, $tries, $timeout, $statuses) use ($invalid) {
+        requireOK($tries === 3 && $statuses === [503] && !str_contains(json($body), '/dojo'));
+        $answer = ['insight' => 'Las visitas se concentran en pocas páginas.', 'action' => 'Compara la concentración con el historial.'];
         if ($invalid) {
             $answer['finding'] = '999 leads';
         }
         return ['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => json($answer)]]]]]];
     };
 };
-check(introduction($data, $m, $cfg, $mock(false))[1] === 'Análisis con Gemini', 'valid Gemini');
+$generated = introduction($data, $m, $cfg, $mock(false));
+check($generated[1] === 'Análisis con Gemini' && str_contains($generated[0], 'Compara la concentración'), 'generated insight');
+$statuses = [503, 503, 200];
+$attempt = function () use (&$statuses) { return [array_shift($statuses), '{}', '']; };
+check(retryRequest($attempt, 3, fn () => null, [503]) === [] && $statuses === [], 'Gemini recovers from 503');
+fails(fn () => retryRequest(fn () => [429, '{}', ''], 3, fn () => throw new Exception('unexpected retry'), [503]), 'http_429');
 check(array_slice(introduction($data, $m, $cfg, $mock(true)),0,2) === $ai, 'invented numbers');
 $m2 = $m;
 $m2['sections'][2]['<script>'] = ['x' => '&'];
