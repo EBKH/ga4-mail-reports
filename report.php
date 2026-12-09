@@ -119,7 +119,7 @@ function run($args, ?callable $api = null)
             return;
         }
         $model = reportModel($data, $cfg);
-        $model['gemini_revision'] = 2;
+        $model['gemini_revision'] = 3;
         $ai = $cfg['GEMINI_FREE_CONFIRMED'] === 'yes' ? previousAnalysis($db, $data, $model) : null;
         // One report analysis reservation per Mexico City calendar day, including previews.
         if ($ai === null && $cfg['GEMINI_FREE_CONFIRMED'] === 'yes') {

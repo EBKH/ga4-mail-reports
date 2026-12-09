@@ -141,20 +141,36 @@ check(array_slice(introduction($data, $m, $cfg, fn () => throw new Exception('ht
 $mock = function ($invalid) {
     return function ($url, $headers, $body, $tries, $timeout, $statuses) use ($invalid) {
         requireOK($tries === 3 && $statuses === [503] && !str_contains(json($body), '/dojo'));
-        $answer = ['insight' => 'Las visitas se concentran en pocas páginas.', 'action' => 'Compara la concentración con el historial.'];
+        $summary = json_decode(explode("\n", $body['contents'][0]['parts'][0]['text'], 2)[1], true);
+        requireOK(array_keys($summary['channels'][0]) === ['label', 'sessions'] && array_keys($summary['countries'][0]) === ['label', 'activeUsers']);
+        $answer = ['findings' => [
+            ['metric' => 'sessions', 'reference' => 'previous', 'direction' => 'lower'],
+            ['metric' => 'engagementRate', 'reference' => 'previous', 'direction' => 'higher'],
+        ]];
         if ($invalid) {
-            $answer['finding'] = '999 leads';
+            $answer['findings'][0]['metric'] = 'Las inscripciones se duplicaron';
         }
         return ['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => json($answer)]]]]]];
     };
 };
 $generated = introduction($data, $m, $cfg, $mock(false));
-check($generated[1] === 'Análisis con Gemini' && str_contains($generated[0], 'Compara la concentración'), 'generated insight');
+check($generated[1] === 'Análisis con Gemini' && str_contains($generated[0], 'Sesiones: 25 frente a 35') && str_contains($generated[0], $m['facts']['limit'][0]), 'generated insight');
+fails(fn () => executiveIntroduction(['Demasiado breve.']), 'invalid');
+fails(fn () => executiveIntroduction([str_repeat('palabra ', 181)]), 'invalid');
+$falseComparison = [
+    ['metric' => 'sessions', 'reference' => 'previous', 'direction' => 'higher'],
+    ['metric' => 'engagementRate', 'reference' => 'previous', 'direction' => 'higher'],
+];
+fails(fn () => geminiComparisons($data, $falseComparison), 'invalid');
+$unavailable = $data;
+unset($unavailable['previous'][0]['sessions']);
+$falseComparison[0]['direction'] = 'lower';
+fails(fn () => geminiComparisons($unavailable, $falseComparison), 'invalid');
 $statuses = [503, 503, 200];
 $attempt = function () use (&$statuses) { return [array_shift($statuses), '{}', '']; };
 check(retryRequest($attempt, 3, fn () => null, [503]) === [] && $statuses === [], 'Gemini recovers from 503');
 fails(fn () => retryRequest(fn () => [429, '{}', ''], 3, fn () => throw new Exception('unexpected retry'), [503]), 'http_429');
-check(array_slice(introduction($data, $m, $cfg, $mock(true)),0,2) === $ai, 'invented numbers');
+check(array_slice(introduction($data, $m, $cfg, $mock(true)),0,2) === $ai, 'unsupported claim');
 $m2 = $m;
 $m2['sections'][2]['<script>'] = ['x' => '&'];
 check(str_contains(renderReport($data, $m2, $ai)['html'], '&lt;script&gt;'), 'escape');
