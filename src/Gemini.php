@@ -21,7 +21,9 @@ function geminiComparisons($data, $findings)
         requireOK(is_int($current) || is_float($current));
         requireOK($values !== [] && count(array_filter($values, 'is_numeric')) === count($values));
         $baseline = array_sum($values) / count($values);
-        $direction = $current <=> $baseline;
+        // Ignore rounding noise from summing and averaging GA4 values.
+        $tolerance = 8 * PHP_FLOAT_EPSILON * max(abs($current), abs($baseline));
+        $direction = abs($current - $baseline) <= $tolerance ? 0 : ($current <=> $baseline);
         requireOK(($finding['direction'] ?? null) === [-1 => 'lower', 'equal', 'higher'][$direction]);
         $rate = $metric === 'engagementRate';
         $label = $reference === 'previous'
@@ -30,6 +32,17 @@ function geminiComparisons($data, $findings)
         $sentences[] = LABELS[$metric].': '.fmt($current, $rate).' frente a '.fmt($baseline, $rate).' en '.$label.'.';
     }
     return implode(' ', $sentences);
+}
+
+// Call after validating the comparisons. Suggestions use only their verified metric names.
+function geminiRecommendation(array $findings): string
+{
+    $first = LABELS[$findings[0]['metric']];
+    $second = LABELS[$findings[1]['metric']];
+    if ($first === $second) {
+        return "Sigue la métrica «{$first}» en los próximos informes y contrástala con el día anterior y con la media de referencia. Si esas comparaciones apuntan en sentidos distintos, revisa la serie diaria para ver si el último día fue excepcional o si la diferencia se mantiene.";
+    }
+    return "Sigue las métricas «{$first}» y «{$second}» en los próximos informes y compáralas con un mismo periodo de referencia. Así podrás comprobar si el patrón persiste o si depende del periodo elegido. Revisa la cobertura de ambas métricas antes de atribuir las diferencias a una causa.";
 }
 
 function executiveIntroduction(array $paragraphs): string
@@ -62,7 +75,7 @@ function introduction($data, $model, $cfg, $request = 'httpJson')
             'type' => 'ARRAY', 'minItems' => 2, 'maxItems' => 2,
             'items' => ['type' => 'OBJECT', 'properties' => $claimFields, 'required' => array_keys($claimFields)],
         ]];
-        $prompt = 'Analiza los agregados de GA4 para detectar dos comparaciones que juntas revelen un patrón útil. Elige libremente las métricas y las referencias disponibles. Compara el día actual con previous o con la media aritmética de los días medidos en history. Omite métricas ausentes. Devuelve cada comparación con metric, reference y direction. No devuelvas prosa, causas, conversiones ni otros campos.';
+        $prompt = 'Analiza los agregados de GA4 para detectar dos comparaciones que juntas revelen un patrón útil. Elige libremente las métricas y las referencias disponibles. Compara el día actual con previous o con la media aritmética de los días medidos en history. Considera iguales las diferencias debidas solo al redondeo de punto flotante. Omite métricas ausentes. Devuelve cada comparación con metric, reference y direction. No devuelvas prosa, causas, conversiones ni otros campos.';
         $summary = [
             'date' => $data['days'][0],
             'total' => $data['total'][0] ?? [],
@@ -104,11 +117,12 @@ function introduction($data, $model, $cfg, $request = 'httpJson')
         requireOK($candidate['finishReason'] === 'STOP');
         $answer = json_decode($candidate['content']['parts'][0]['text'], true, 512, JSON_THROW_ON_ERROR);
         requireOK(is_array($answer) && array_keys($answer) === ['findings']);
+        $comparisons = geminiComparisons($data, $answer['findings']);
         $intro = executiveIntroduction([
             $facts['evolution'][0],
-            geminiComparisons($data, $answer['findings']),
+            $comparisons,
             $facts['limit'][0],
-            'Comprueba si las diferencias de alcance e interacción coinciden con cambios en la mezcla de canales o en las páginas de entrada. Si ambos indicadores se mueven en direcciones distintas, revisa su evolución durante los próximos días antes de atribuir el cambio a una causa.',
+            geminiRecommendation($answer['findings']),
         ]);
         return [$intro, 'Análisis con Gemini'];
     } catch (Throwable $e) {
