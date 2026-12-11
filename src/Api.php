@@ -15,7 +15,7 @@ function secret($path)
     requireOK(str_starts_with($path, '/') && is_file($path) && !(fileperms($path) & 077) && !str_starts_with(realpath($path), dirname(__DIR__).'/'), 'private_file');
     return trim(file_get_contents($path));
 }
-function retryRequest(callable $request, int $tries = 3, ?callable $wait = null)
+function retryRequest(callable $request, int $tries = 3, ?callable $wait = null, ?array $retryStatuses = null)
 {
     for ($i = 0;;$i++) {
         [$status,$body,$after] = $request();
@@ -23,13 +23,13 @@ function retryRequest(callable $request, int $tries = 3, ?callable $wait = null)
             return json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         }
         $delay = max(2 ** $i, is_numeric($after) ? (int)$after : strtotime($after ?: 'now') - time());
-        if ($i + 1 >= $tries || !($status === 429 || $status >= 500) || $delay > 30) {
+        if ($i + 1 >= $tries || !($retryStatuses === null ? ($status === 429 || $status >= 500) : in_array($status, $retryStatuses, true)) || $delay > 30) {
             throw new RuntimeException("http_$status");
         }
         ($wait ?? 'sleep')($delay);
     }
 }
-function httpJson($url, $headers, $payload = null, $tries = 3, $timeout = 25)
+function httpJson($url, $headers, $payload = null, $tries = 3, $timeout = 25, ?array $retryStatuses = null)
 {
     return retryRequest(function () use ($url, $headers, $payload, $timeout) {
         $after = '';
@@ -45,7 +45,7 @@ function httpJson($url, $headers, $payload = null, $tries = 3, $timeout = 25)
         }
         $body = curl_exec($h);
         return [curl_getinfo($h, CURLINFO_RESPONSE_CODE), $body, $after];
-    }, $tries);
+    }, $tries, null, $retryStatuses);
 }
 function b64url($s)
 {

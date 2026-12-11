@@ -138,21 +138,64 @@ $cfg['GEMINI_MODEL'] = 'gemini-test';
 $cfg['GEMINI_KEY_FILE'] = $dir.'/key';
 file_put_contents($dir.'/key', 'fake');
 check(array_slice(introduction($data, $m, $cfg, fn () => throw new Exception('http_429')),0,2) === $ai, 'fallback');
-$mock = function ($invalid) {
-    return function ($url, $headers, $body, $tries) use ($invalid) {
-        requireOK($tries === 1 && !str_contains(json($body), '/dojo'));
-        $answer = [];
-        foreach ($body['generationConfig']['responseSchema']['properties'] as $k => $v) {
-            $answer[$k] = $v['enum'][0];
-        }
+$mock = function ($invalid, ?array $findings = null) {
+    return function ($url, $headers, $body, $tries, $timeout, $statuses) use ($invalid, $findings) {
+        requireOK($tries === 3 && $statuses === [503] && !str_contains(json($body), '/dojo'));
+        $summary = json_decode(explode("\n", $body['contents'][0]['parts'][0]['text'], 2)[1], true);
+        requireOK(array_keys($summary['channels'][0]) === ['label', 'sessions'] && array_keys($summary['countries'][0]) === ['label', 'activeUsers']);
+        $answer = ['findings' => $findings ?? [
+            ['metric' => 'sessions', 'reference' => 'previous', 'direction' => 'lower'],
+            ['metric' => 'engagementRate', 'reference' => 'previous', 'direction' => 'higher'],
+        ]];
         if ($invalid) {
-            $answer['finding'] = '999 leads';
+            $answer['findings'][0]['metric'] = 'Las inscripciones se duplicaron';
         }
         return ['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => json($answer)]]]]]];
     };
 };
-check(introduction($data, $m, $cfg, $mock(false))[1] === 'Análisis con Gemini', 'valid Gemini');
-check(array_slice(introduction($data, $m, $cfg, $mock(true)),0,2) === $ai, 'invented numbers');
+$generated = introduction($data, $m, $cfg, $mock(false));
+check($generated[1] === 'Análisis con Gemini' && str_contains($generated[0], 'Sesiones: 25 frente a 35') && str_contains($generated[0], $m['facts']['limit'][0]), 'generated insight');
+fails(fn () => executiveIntroduction(['Demasiado breve.']), 'invalid');
+fails(fn () => executiveIntroduction([str_repeat('palabra ', 181)]), 'invalid');
+$falseComparison = [
+    ['metric' => 'sessions', 'reference' => 'previous', 'direction' => 'higher'],
+    ['metric' => 'engagementRate', 'reference' => 'previous', 'direction' => 'higher'],
+];
+fails(fn () => geminiComparisons($data, $falseComparison), 'invalid');
+$unavailable = $data;
+unset($unavailable['previous'][0]['sessions']);
+$falseComparison[0]['direction'] = 'lower';
+fails(fn () => geminiComparisons($unavailable, $falseComparison), 'invalid');
+$equalRates = $data;
+$equalRates['total'][0]['engagementRate'] = 0.1;
+$equalRates['history'] = array_slice($data['history'], 0, 3);
+foreach ($equalRates['history'] as &$day) {
+    $day['engagementRate'] = 0.1;
+}
+unset($day);
+$twoReferences = [
+    ['metric' => 'engagementRate', 'reference' => 'history', 'direction' => 'equal'],
+    ['metric' => 'engagementRate', 'reference' => 'previous', 'direction' => 'lower'],
+];
+$singleMetric = introduction($equalRates, reportModel($equalRates, $cfg), $cfg, $mock(false, $twoReferences));
+check($singleMetric[1] === 'Análisis con Gemini' && str_contains($singleMetric[0], '10% frente a 10%'), 'average rounding does not reject equal rates');
+check(str_contains($singleMetric[0], 'Sigue la métrica «Interacción»') && str_contains($singleMetric[0], 'con el día anterior y con la media de referencia'), 'recommendation follows the selected references');
+$twoReferences[0]['direction'] = 'lower';
+fails(fn () => geminiComparisons($equalRates, $twoReferences), 'invalid');
+$equalRates['total'][0]['engagementRate'] = 0.1001;
+$twoReferences[0]['direction'] = 'equal';
+fails(fn () => geminiComparisons($equalRates, $twoReferences), 'invalid');
+$otherMetrics = [
+    ['metric' => 'newUsers', 'reference' => 'previous', 'direction' => 'lower'],
+    ['metric' => 'keyEvents', 'reference' => 'previous', 'direction' => 'equal'],
+];
+$otherAnalysis = introduction($data, $m, $cfg, $mock(false, $otherMetrics));
+check($otherAnalysis[1] === 'Análisis con Gemini' && str_contains($otherAnalysis[0], 'Sigue las métricas «Usuarios nuevos» y «Eventos clave»'), 'recommendation names the validated metrics');
+$statuses = [503, 503, 200];
+$attempt = function () use (&$statuses) { return [array_shift($statuses), '{}', '']; };
+check(retryRequest($attempt, 3, fn () => null, [503]) === [] && $statuses === [], 'Gemini recovers from 503');
+fails(fn () => retryRequest(fn () => [429, '{}', ''], 3, fn () => throw new Exception('unexpected retry'), [503]), 'http_429');
+check(array_slice(introduction($data, $m, $cfg, $mock(true)),0,2) === $ai, 'unsupported claim');
 $m2 = $m;
 $m2['sections'][2]['<script>'] = ['x' => '&'];
 check(str_contains(renderReport($data, $m2, $ai)['html'], '&lt;script&gt;'), 'escape');
