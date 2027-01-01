@@ -93,7 +93,7 @@ SQLite conserva el historial y las reservas de entrega en `storage/history.sqlit
 
 ## Publicación opcional por FTPS
 
-Puedes sustituir la copia manual de `app/` por el workflow **Validar y publicar por FTPS**. Configura una cuenta FTPS dedicada al destino y un entorno de GitHub llamado `report-deploy`. Define los secretos `FTP_SERVER` (hostname del certificado), `FTP_USERNAME` y `FTP_PASSWORD`. Añade `FTP_REMOTE_DIR` como variable con la ruta de `app/` que ve la cuenta FTPS, o `/` si su raíz ya es `app/`.
+Puedes sustituir la copia manual de `app/` por el workflow **Validar y publicar por FTPS**. Crea un entorno de GitHub y una cuenta FTPS dedicada a `app/` por cada instalación. En cada entorno define los secretos `FTP_SERVER` (hostname del certificado), `FTP_USERNAME` y `FTP_PASSWORD`. Añade `FTP_REMOTE_DIR` como variable con la ruta de `app/` que ve esa cuenta, o `/` si su raíz ya es `app/`.
 
 Elige un identificador ASCII propio de la instalación y ponlo en la variable `FTP_DEPLOY_TARGET` y en el archivo remoto `app/.report-target`. Ejemplo de creación en el servidor:
 
@@ -101,7 +101,7 @@ Elige un identificador ASCII propio de la instalación y ponlo en la variable `F
 printf '%s\n' 'ga4-report-ejemplo/app' > "$root/app/.report-target"
 ```
 
-Ejecuta el workflow desde la rama predeterminada y marca `publish` para publicar. Los pushes ejecutan las pruebas. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
+Ejecuta el workflow desde la rama predeterminada, selecciona el entorno en `target` y marca `publish`. Repite la ejecución para el siguiente sitio. Usa un marcador distinto por entorno para que el publicador detecte una cuenta o ruta cruzada. Los pushes ejecutan las pruebas. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
 
 ## Pruebas locales
 

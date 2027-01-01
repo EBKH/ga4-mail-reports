@@ -3,6 +3,10 @@ on:
   push:
   workflow_dispatch:
     inputs:
+      target:
+        description: Entorno de GitHub correspondiente a la instalación
+        type: environment
+        required: false
       publish:
         description: Publicar código en la carpeta privada app del servidor
         type: boolean
@@ -21,10 +25,10 @@ jobs:
           persist-credentials: false
       - run: bash tests/check.sh
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.publish
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.publish && inputs.target != ''
     needs: validate
     runs-on: ubuntu-latest
-    environment: report-deploy
+    environment: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
