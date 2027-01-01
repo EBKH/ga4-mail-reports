@@ -101,7 +101,7 @@ Configura `FTP_REMOTE_DIR` por entorno. Si la cuenta FTPS tiene su raíz en `CRO
 printf '%s\n' '/ga4-report-ejemplo/app' > "$root/app/.report-target"
 ```
 
-Un push a la rama predeterminada o una ejecución manual desde esa rama valida y publica en los dos entornos, `report-deploy-1` y `report-deploy-2`. Los pushes a otras ramas ejecutan la validación. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
+Un push a la rama predeterminada o una ejecución manual desde esa rama valida y publica en los dos entornos, `mkm` y `la-consultoria`. Los pushes a otras ramas ejecutan la validación. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
 
 ## Pruebas locales
 
