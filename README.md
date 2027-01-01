@@ -95,7 +95,7 @@ SQLite conserva el historial y las reservas de entrega en `storage/history.sqlit
 
 El workflow **Validar y publicar por FTPS** utiliza una cuenta FTPS compartida con acceso a la raíz privada que contiene las instalaciones. Define `FTP_SERVER` (hostname del certificado), `FTP_USERNAME` y `FTP_PASSWORD` como secretos del repositorio.
 
-Define `DEPLOY_ENVIRONMENTS` como variable del repositorio con una lista JSON de los entornos que quieres desplegar, por ejemplo `["site-one","site-two"]`. En cada entorno, configura `FTP_REMOTE_DIR` con la ruta de destino tal como la ve la cuenta FTPS. Crea el archivo remoto `app/.report-target` con exactamente el mismo valor. Por ejemplo:
+Define `DEPLOY_ENVIRONMENTS` como variable del repositorio con una lista JSON de los entornos que quieres desplegar, por ejemplo `["site-one","site-two"]`. En cada entorno, guarda `FTP_REMOTE_DIR` como secreto con la ruta de destino tal como la ve la cuenta FTPS. Crea el archivo remoto `app/.report-target` con exactamente el mismo valor. Por ejemplo:
 
 ```sh
 printf '%s\n' '/site-one/app' > "$root/app/.report-target"
