@@ -30,18 +30,20 @@ class Server:
 
 
 server = Server()
-target = "ga4-report-example/app"
-try:
-    publish(server, target)
-except ValueError:
-    pass
-else:
-    raise AssertionError("Wrong target accepted")
-assert len(server.files) == 2
+target = "/site-one/app"
 server.files[".report-target"] = (target + "\n").encode("ascii")
-publish(server, target, "/CRON/ga4-report-example/app")
-assert server.directory == "/CRON/ga4-report-example/app"
+for invalid_target in ("", "site-one/app", "/site-one/../site-two/app", "/site-two/app"):
+    try:
+        publish(server, invalid_target)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"Wrong target accepted: {invalid_target!r}")
+    assert len(server.files) == 2
 publish(server, target)
+assert server.directory == target
+server.files[".report-target"] = b"/\n"
+publish(server, "/")
 assert server.directory == "/"
 assert set(server.files) == set(FILES) | {".report-target", "untouched"}
 assert server.files["untouched"] == b"keep"
