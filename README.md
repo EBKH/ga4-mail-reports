@@ -6,11 +6,11 @@ Servicio PHP CLI que consulta una propiedad de Google Analytics 4, genera un inf
 
 Necesitas PHP CLI 8.1 o posterior con `curl`, `openssl`, `mbstring` y `pdo_sqlite`, almacenamiento local con bloqueo de archivos y un transporte local compatible con sendmail. `proc_open` debe estar disponible para el envío. GD es opcional y permite incluir el diagrama de recorridos como imagen. El lanzador busca un PHP compatible en rutas habituales, incluidas las de cPanel. Si el binario está en otra ruta, invoca directamente `/ruta/a/php /ruta/a/app/report.php` en los ejemplos.
 
-Desde el repositorio, prepara una raíz privada fuera del directorio público del servidor. El ejemplo usa `$HOME/CRON/ga4-report-ejemplo`. Si el repositorio está en otro equipo, transfiere los mismos archivos a `app/`.
+Desde el repositorio, prepara una raíz privada fuera del directorio público del servidor. Si el repositorio está en otro equipo, transfiere los mismos archivos a `app/`.
 
 ```sh
 umask 077
-root="$HOME/CRON/ga4-report-ejemplo"
+root="$HOME/.ga4-report-example"
 mkdir -p "$root/app" "$root/private" "$root/storage"
 chmod 700 "$root" "$root/app" "$root/private" "$root/storage"
 cp .env.example report.php run.sh schema.sql "$root/app/"
@@ -84,7 +84,7 @@ Gemini recibe agregados, sin rutas, destinos ni identificadores. La aplicación 
 En Cron Jobs o en el crontab del usuario, usa una ruta absoluta y una frecuencia que incluya el minuto de `REPORT_SEND_TIME`. Para `08:00`, esta entrada revisa el reloj cada cinco minutos y actúa durante el minuto configurado en `REPORT_SCHEDULE_TZ`.
 
 ```cron
-*/5 * * * * /bin/sh /home/USUARIO/CRON/ga4-report-ejemplo/app/run.sh --scheduled --test-send
+*/5 * * * * /bin/sh /ruta/privada/app/run.sh --scheduled --test-send
 ```
 
 Tras recibir la prueba programada, establece `PRODUCTION=yes` y quita `--test-send` del cron. Para pausar los envíos, deshabilita la entrada y vuelve a `PRODUCTION=no`. Mantén visibles los errores del cron y revisa los registros privados `report-AAAA-MM-DD.log`.
@@ -95,13 +95,13 @@ SQLite conserva el historial y las reservas de entrega en `storage/history.sqlit
 
 El workflow **Validar y publicar por FTPS** utiliza una cuenta FTPS compartida con acceso a la raíz privada que contiene las instalaciones. Define `FTP_SERVER` (hostname del certificado), `FTP_USERNAME` y `FTP_PASSWORD` como secretos del repositorio.
 
-Configura `FTP_REMOTE_DIR` por entorno. Si la cuenta FTPS tiene su raíz en `CRON/`, un ejemplo de ruta es `/ga4-report-ejemplo/app`. El archivo remoto `app/.report-target` debe contener exactamente la misma ruta. Créalo en el servidor con el valor que corresponda a cada instalación:
+Define `DEPLOY_ENVIRONMENTS` como variable del repositorio con una lista JSON de los entornos que quieres desplegar, por ejemplo `["site-one","site-two"]`. En cada entorno, configura `FTP_REMOTE_DIR` con la ruta de destino tal como la ve la cuenta FTPS. Crea el archivo remoto `app/.report-target` con exactamente el mismo valor. Por ejemplo:
 
 ```sh
-printf '%s\n' '/ga4-report-ejemplo/app' > "$root/app/.report-target"
+printf '%s\n' '/site-one/app' > "$root/app/.report-target"
 ```
 
-Un push a la rama predeterminada o una ejecución manual desde esa rama valida y publica en los dos entornos, `mkm` y `la-consultoria`. Los pushes a otras ramas ejecutan la validación. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
+Un push a la rama predeterminada o una ejecución manual desde esa rama valida y publica en todos los entornos indicados por `DEPLOY_ENVIRONMENTS`. Los pushes a otras ramas y los repositorios sin esa variable ejecutan solo la validación. El publicador comprueba el marcador y cada transferencia, y actualiza solo los archivos del runtime. Conserva `private/` y `storage/` fuera de `app/`. Si una publicación se interrumpe y queda `app/.deploying`, repite la publicación completa antes de volver a ejecutar el informe.
 
 ## Pruebas locales
 
